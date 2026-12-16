@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Devlog</title>
+<meta name="claude:search" content="Blog de desenvolvimento de um jogo (devlog). Visitantes leem posts com imagem e texto, do mais recente para o mais antigo; o dono publica, edita e apaga. Feed com rolagem à esquerda e painel com título e bio do jogo à direita.">
+<style>
+:root{--bg:#f3f1ec;--card:#fff;--ink:#17161a;--mute:#6b6873;--line:#17161a;--accent:#5b3df5;--on:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#141318;--card:#1d1b23;--ink:#efedf5;--mute:#a19dad;--line:#4a4657;--accent:#9b86ff;--on:#141318}}
+:root[data-theme="light"]{--bg:#f3f1ec;--card:#fff;--ink:#17161a;--mute:#6b6873;--line:#17161a;--accent:#5b3df5;--on:#fff}
+:root[data-theme="dark"]{--bg:#141318;--card:#1d1b23;--ink:#efedf5;--mute:#a19dad;--line:#4a4657;--accent:#9b86ff;--on:#141318}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,sans-serif}
+button{font:inherit;cursor:pointer;border:2px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:8px 14px}
+button.main{background:var(--accent);border-color:var(--accent);color:var(--on);font-weight:700}
+button:disabled{opacity:.5;cursor:wait}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(240px,28%);height:100vh;height:100dvh}
+.left{display:flex;flex-direction:column;min-height:0;position:relative}
+h1{margin:0;padding:16px;text-align:center;font-size:clamp(2.2rem,6vw,3.6rem);font-weight:800;letter-spacing:-.03em}
+#novo{position:absolute;top:24px;left:24px}
+#feed{flex:1;min-height:0;overflow-y:scroll;direction:rtl;margin:0 0 16px 24px;scrollbar-color:var(--ink) transparent}
+#lista{direction:ltr;max-width:640px;margin:0 auto;padding:4px 20px 24px}
+article{background:var(--card);border:3px solid var(--line);border-radius:12px;padding:22px;margin-bottom:24px}
+.topo{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+.avatar{width:44px;height:44px;border-radius:50%;background:var(--ink) center/cover;flex:none}
+h2{margin:0;font-size:1.25rem;line-height:1.3;overflow-wrap:anywhere}
+time{color:var(--mute);font-size:.85rem}
+article img{display:block;width:100%;height:auto;border:3px solid var(--line);border-radius:6px}
+.texto{white-space:pre-wrap;overflow-wrap:anywhere;margin:16px 4px 0}
+.acoes{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
+.acoes button{padding:4px 12px;font-size:.85rem}
+.vazio{text-align:center;color:var(--mute);padding:60px 0}
+aside{border-left:4px solid var(--line);padding:28px 28px;overflow-y:auto;overflow-wrap:anywhere}
+#jogo{margin:0 0 40px;font-size:1.8rem;line-height:1.2}
+#bio{white-space:pre-wrap;margin:0 0 24px}
+@media (max-width:760px){
+ .layout{display:block;height:auto}
+ aside{border-left:0;border-bottom:4px solid var(--line);order:-1;padding:20px}
+ .layout{display:flex;flex-direction:column}
+ #jogo{margin-bottom:8px}
+ #novo{position:static;align-self:center;margin-bottom:12px}
+ #feed{overflow:visible;direction:ltr;margin:0}
+ #lista{padding:0 12px 24px;width:100%}
+}
+</style>
+<div class="layout">
+  <main class="left">
+    <button id="novo" class="main" hidden>+ Novo post</button>
+    <h1>devlog</h1>
+    <div id="feed" tabindex="0" aria-label="Posts"><div id="lista"><p class="vazio">Carregando posts…</p></div></div>
+  </main>
+  <aside>
+    <h2 id="jogo">Título do jogo</h2>
+    <p id="bio">A bio do jogo aparece aqui.</p>
+    <button id="editar-jogo" hidden>Editar jogo</button>
+  </aside>
+</div>
+
+<style>
+dialog{width:min(520px,calc(100% - 24px));background:var(--card);color:var(--ink);border:3px solid var(--line);border-radius:12px;padding:22px}
+dialog::backdrop{background:#0009}
+label{display:block;font-weight:600;margin:12px 0 4px}
+input,textarea{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:2px solid var(--line);border-radius:8px;padding:8px}
+.erro{color:#d93a3a;margin:10px 0 0}
+</style>
+<dialog id="dlg-post">
+  <form id="f-post">
+    <h2 id="dlg-titulo">Novo post</h2>
+    <label for="p-titulo">Título</label><input id="p-titulo" maxlength="120" required>
+    <label for="p-img">Print (opcional)</label><input id="p-img" type="file" accept="image/*">
+    <label for="p-texto">Texto complementar</label><textarea id="p-texto" rows="6" maxlength="8000"></textarea>
+    <p class="erro" role="alert"></p>
+    <div class="acoes"><button type="button" data-fechar>Cancelar</button><button class="main">Publicar</button></div>
+  </form>
+</dialog>
+<dialog id="dlg-jogo">
+  <form id="f-jogo">
+    <h2>Dados do jogo</h2>
+    <label for="j-nome">Título do jogo</label><input id="j-nome" maxlength="80" required>
+    <label for="j-bio">Bio</label><textarea id="j-bio" rows="6" maxlength="3000"></textarea>
+    <label for="j-avatar">Foto de perfil dos posts (opcional)</label><input id="j-avatar" type="file" accept="image/*">
+    <p class="erro" role="alert"></p>
+    <div class="acoes"><button type="button" data-fechar>Cancelar</button><button class="main">Salvar</button></div>
+  </form>
+</dialog>
+<dialog id="dlg-apagar">
+  <p>Apagar este post? Não dá pra desfazer.</p>
+  <p class="erro" role="alert"></p>
+  <div class="acoes"><button data-fechar>Cancelar</button><button class="main" id="sim">Apagar</button></div>
+</dialog>
+
+<script>
+const $ = id => document.getElementById(id);
+let db, assets, dono = false, posts = null, info = {}, editando = null, apagando = null;
+
+const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+const urlImg = id => /^[\w-]+$/.test(id || '') ? '/_blob/' + id : '';
+
+function desenhar() {
+  if (!posts) return;
+  const lista = $('lista');
+  lista.replaceChildren();
+  if (!posts.length) lista.append(el('p', 'vazio', dono ? 'Nenhum post ainda. Clique em "Novo post" para começar.' : 'Nenhum post ainda. Volte em breve!'));
+  for (const p of [...posts].sort((a, b) => b.criado - a.criado)) {
+    const art = el('article'), topo = el('div', 'topo'), av = el('div', 'avatar'), cab = el('div');
+    if (urlImg(info.avatar)) av.style.backgroundImage = `url("${urlImg(info.avatar)}")`;
+    cab.append(el('h2', '', p.titulo), el('time', '', new Date(p.criado).toLocaleDateString('pt-BR', {day:'numeric', month:'long', year:'numeric'})));
+    topo.append(av, cab); art.append(topo);
+    if (urlImg(p.img)) { const i = el('img'); i.src = urlImg(p.img); i.alt = 'Print: ' + p.titulo; i.loading = 'lazy'; art.append(i); }
+    if (p.texto) art.append(el('p', 'texto', p.texto));
+    if (dono) {
+      const a = el('div', 'acoes'), ed = el('button', '', 'Editar'), ap = el('button', '', 'Apagar');
+      ed.onclick = () => abrirPost(p);
+      ap.onclick = () => { apagando = p.id; abrir('dlg-apagar'); };
+      a.append(ed, ap); art.append(a);
+    }
+    lista.append(art);
+  }
+}
+
+function abrir(id) { $(id).querySelector('.erro').textContent = ''; $(id).showModal(); }
+function abrirPost(p) {
+  editando = p || null;
+  $('f-post').reset();
+  $('p-titulo').value = p?.titulo || '';
+  $('p-texto').value = p?.texto || '';
+  $('dlg-titulo').textContent = p ? 'Editar post' : 'Novo post';
+  abrir('dlg-post');
+}
+document.querySelectorAll('[data-fechar]').forEach(b => b.onclick = () => b.closest('dialog').close());
+$('novo').onclick = () => abrirPost();
+$('editar-jogo').onclick = () => {
+  $('f-jogo').reset();
+  $('j-nome').value = info.nome || '';
+  $('j-bio').value = info.bio || '';
+  abrir('dlg-jogo');
+};
+
+async function enviar(input) {
+  const f = input.files[0];
+  if (!f) return null;
+  return (await assets.upload(f)).id;
+}
+async function salvar(dlg, botao, acao) {
+  const erro = $(dlg).querySelector('.erro');
+  botao.disabled = true; erro.textContent = '';
+  try { await acao(); $(dlg).close(); }
+  catch (e) { erro.textContent = 'Não deu pra salvar: ' + (e.message || e); }
+  botao.disabled = false;
+}
+$('f-post').onsubmit = ev => {
+  ev.preventDefault();
+  salvar('dlg-post', ev.submitter, async () => {
+    const id = editando?.id || Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+    const img = await enviar($('p-img')) || editando?.img || '';
+    await db.doc('posts/' + id).set({titulo: $('p-titulo').value.trim(), texto: $('p-texto').value.trim(), img, criado: editando?.criado || Date.now()});
+    if (!editando) $('feed').scrollTop = 0;
+  });
+};
+$('f-jogo').onsubmit = ev => {
+  ev.preventDefault();
+  salvar('dlg-jogo', ev.submitter, async () => {
+    const avatar = await enviar($('j-avatar')) || info.avatar || '';
+    await db.doc('site/info').set({nome: $('j-nome').value.trim(), bio: $('j-bio').value.trim(), avatar});
+  });
+};
+$('sim').onclick = () => salvar('dlg-apagar', $('sim'), () => db.doc('posts/' + apagando).delete());
+
+function falha(msg) { $('lista').replaceChildren(el('p', 'vazio', msg)); }
+
+(async () => {
+  const espera = setTimeout(() => falha('Não foi possível carregar os posts. Entre na sua conta e recarregue a página.'), 10000);
+  db = await window.claude?.use('db');
+  if (!db) { clearTimeout(espera); return falha('Entre na sua conta para ver os posts.'); }
+  db.collection('posts').onSnapshot(s => {
+    clearTimeout(espera);
+    posts = s.docs.map(d => ({...d.data(), id: d.id}));
+    desenhar();
+  }, () => { clearTimeout(espera); falha('Não foi possível carregar os posts.'); });
+  db.doc('site/info').onSnapshot(s => {
+    if (!s.exists) return;
+    info = s.data();
+    $('jogo').textContent = info.nome || 'Título do jogo';
+    $('bio').textContent = info.bio || '';
+    desenhar();
+  });
+  const [user, a] = await Promise.all([window.claude.use('user'), window.claude.use('assets')]);
+  assets = a;
+  dono = (await user?.isOwner()) ?? false;
+  $('novo').hidden = $('editar-jogo').hidden = !dono;
+  desenhar();
+})();
+</script>
+</body>
+</html>
