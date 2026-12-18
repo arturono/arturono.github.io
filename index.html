@@ -32,7 +32,9 @@ article{background:var(--card);border:3px solid var(--line);border-radius:12px;p
 .avatar{width:44px;height:44px;border-radius:50%;background:var(--ink) center/cover;flex:none}
 h2{margin:0;font-size:1.25rem;line-height:1.3;overflow-wrap:anywhere}
 time{color:var(--mute);font-size:.85rem}
-article img{display:block;width:100%;height:auto;border:3px solid var(--line);border-radius:6px}
+article img,article video{display:block;width:100%;height:auto;border:3px solid var(--line);border-radius:6px;margin-top:12px;background:#000}
+article .topo+*{margin-top:0}
+article iframe{display:block;width:100%;aspect-ratio:16/9;border:3px solid var(--line);border-radius:6px;margin-top:12px;background:#000}
 .texto{white-space:pre-wrap;overflow-wrap:anywhere;margin:16px 4px 0}
 .acoes{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
 .acoes button{padding:4px 12px;font-size:.85rem}
@@ -84,6 +86,8 @@ input,textarea{width:100%;font:inherit;color:var(--ink);background:var(--bg);bor
     <h2 id="dlg-titulo">Novo post</h2>
     <label for="p-titulo">Título</label><input id="p-titulo" maxlength="120" required>
     <label for="p-img">Print (opcional)</label><input id="p-img" type="file" accept="image/*">
+    <label for="p-video">Vídeo (opcional, até 50 MB)</label><input id="p-video" type="file" accept="video/mp4,video/webm,video/*">
+    <label for="p-yt">ou link do YouTube (opcional)</label><input id="p-yt" type="url" placeholder="https://youtu.be/...">
     <label for="p-texto">Texto complementar</label><textarea id="p-texto" rows="6" maxlength="8000"></textarea>
     <p class="erro" role="alert"></p>
     <div class="acoes"><button type="button" data-fechar>Cancelar</button><button class="main">Publicar</button></div>
@@ -118,6 +122,7 @@ const previas = {}; // imagens recém-enviadas, enquanto o Pages não atualiza
 
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
 const urlImg = c => previas[c] || (/^img\/[\w.-]+$/.test(c || '') ? c : '');
+const idYT = t => (String(t || '').trim().match(/^(?:https?:\/\/(?:www\.|m\.)?(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/))?([\w-]{11})(?:[?&#\/].*)?$/) || [])[1] || '';
 
 function desenhar() {
   const {jogo, posts} = dados, lista = $('lista');
@@ -132,6 +137,8 @@ function desenhar() {
     cab.append(el('h2', '', p.titulo), el('time', '', new Date(p.criado).toLocaleDateString('pt-BR', {day:'numeric', month:'long', year:'numeric'})));
     topo.append(av, cab); art.append(topo);
     if (urlImg(p.img)) { const i = el('img'); i.src = urlImg(p.img); i.alt = 'Print: ' + p.titulo; i.loading = 'lazy'; art.append(i); }
+    if (urlImg(p.video)) { const v = el('video'); v.src = urlImg(p.video); v.controls = true; v.preload = 'metadata'; v.playsInline = true; art.append(v); }
+    if (idYT(p.yt)) { const f = el('iframe'); f.src = 'https://www.youtube-nocookie.com/embed/' + idYT(p.yt); f.title = 'Vídeo: ' + p.titulo; f.allow = 'fullscreen; picture-in-picture'; f.allowFullscreen = true; f.loading = 'lazy'; f.referrerPolicy = 'strict-origin-when-cross-origin'; art.append(f); }
     if (p.texto) art.append(el('p', 'texto', p.texto));
     if (token) {
       const a = el('div', 'acoes'), ed = el('button', '', 'Editar'), ap = el('button', '', 'Apagar');
@@ -174,10 +181,10 @@ async function alterar(mudanca) {
   dados = atual.dados;
   desenhar();
 }
-async function enviar(input) {
+async function enviar(input, max = 10e6) {
   const f = input.files[0];
   if (!f) return null;
-  if (f.size > 10e6) throw new Error('imagem maior que 10 MB');
+  if (f.size > max) throw new Error(`arquivo maior que ${max / 1e6} MB` + (max > 10e6 ? ' (para vídeos maiores, use um link do YouTube)' : ''));
   const ext = (f.name.split('.').pop() || 'png').toLowerCase().replace(/[^a-z0-9]/g, '');
   const caminho = `img/${Date.now()}-${Math.random().toString(36).slice(2, 6)}.${ext}`;
   const content = paraBase64(new Uint8Array(await f.arrayBuffer()));
@@ -193,6 +200,7 @@ function abrirPost(p) {
   $('f-post').reset();
   $('p-titulo').value = p?.titulo || '';
   $('p-texto').value = p?.texto || '';
+  $('p-yt').value = p?.yt ? 'https://youtu.be/' + p.yt : '';
   $('dlg-titulo').textContent = p ? 'Editar post' : 'Novo post';
   abrir('dlg-post');
 }
@@ -231,8 +239,11 @@ $('f-login').onsubmit = ev => {
 $('f-post').onsubmit = ev => {
   ev.preventDefault();
   salvar('dlg-post', ev.submitter, async () => {
+    const ytTexto = $('p-yt').value.trim(), yt = idYT(ytTexto);
+    if (ytTexto && !yt) throw new Error('link do YouTube inválido');
     const img = await enviar($('p-img')) || editando?.img || '';
-    const post = {id: editando?.id || String(Date.now()), titulo: $('p-titulo').value.trim(), texto: $('p-texto').value.trim(), img, criado: editando?.criado || Date.now()};
+    const video = await enviar($('p-video'), 50e6) || editando?.video || '';
+    const post = {id: editando?.id || String(Date.now()), titulo: $('p-titulo').value.trim(), texto: $('p-texto').value.trim(), img, video, yt, criado: editando?.criado || Date.now()};
     await alterar(d => { d.posts = [post, ...d.posts.filter(p => p.id !== post.id)]; });
     if (!editando) $('feed').scrollTop = 0;
   });
@@ -269,4 +280,3 @@ addEventListener('hashchange', verAdmin);
 </script>
 </body>
 </html>
-
