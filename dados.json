@@ -6,6 +6,15 @@
   },
   "posts": [
     {
+      "id": "1798241157051",
+      "titulo": "merry christmas",
+      "texto": "",
+      "img": "",
+      "video": "",
+      "yt": "",
+      "criado": 1798241157051
+    },
+    {
       "id": "1798241137223",
       "titulo": "the address of this site is now coldwarriors.is-a.dev",
       "texto": "it used to be arturono.github.io. if you type that you get redirected here",
